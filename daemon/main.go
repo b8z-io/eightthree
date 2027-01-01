@@ -334,6 +334,9 @@ func (d *Daemon) handleCommand(line string) []byte {
 		}
 		return reply(true, "")
 	case "RECON":
+		if d.rootConn() == nil {
+			return reply(false, "No root channel. Start a car session first, then run reconnaissance.")
+		}
 		if err := d.enqueue("recon", false); err != nil {
 			return reply(false, err.Error())
 		}
