@@ -213,8 +213,8 @@ the app UID).
 
 ![Simulated before/after comparison](docs/before-after-sim.webp)
 
-*Simulated illustration: stock 1280×720 stretched to 1920×720 (top) versus the true 1920×720
-EightThree layout (bottom). Not an in-car photo.*
+*Simulated illustration: stock centred 1280×720 render with side bars (top) versus the true
+full-width 1920×720 EightThree layout (bottom). Not an in-car photo.*
 
 ### What success should look like
 
