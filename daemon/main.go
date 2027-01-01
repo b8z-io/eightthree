@@ -333,6 +333,11 @@ func (d *Daemon) handleCommand(line string) []byte {
 			return reply(false, err.Error())
 		}
 		return reply(true, "")
+	case "RECON":
+		if err := d.enqueue("recon", false); err != nil {
+			return reply(false, err.Error())
+		}
+		return reply(true, "")
 	case "TUNE":
 		if len(fields) < 2 {
 			return reply(false, "usage: TUNE <touch|aac|density>=<value>")
@@ -430,6 +435,8 @@ func (d *Daemon) worker() {
 			d.doApply(strings.TrimPrefix(act, "apply:"))
 		case act == "tune":
 			d.doTune()
+		case act == "recon":
+			d.doRecon()
 		case act == "revert":
 			d.doRevert()
 		case act == "restore":

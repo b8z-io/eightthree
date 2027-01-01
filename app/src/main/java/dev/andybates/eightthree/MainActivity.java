@@ -87,6 +87,14 @@ public class MainActivity extends Activity {
     private TextView aacBtn;
     private final TextView[] densityBtns = new TextView[3];
 
+    // recon card
+    private LinearLayout reconCard;
+    private TextView reconHint;
+    private TextView reconOutput;
+    private TextView reconRunBtn;
+    private TextView reconCopyBtn;
+    private String lastReconText = "";
+
     // log card
     private ScrollView logScroll;
     private TextView logText;
@@ -437,6 +445,51 @@ public class MainActivity extends Activity {
         tuneCard.addView(tuneNote, Ui.lpMatchWrap());
         Ui.margins(tuneNote, 0, 12, 0, 0);
 
+        // ---------- recon card ----------
+        reconCard = Ui.card(this);
+        Ui.margins(reconCard, 0, 14, 0, 0);
+        reconCard.setVisibility(View.GONE);
+        content.addView(reconCard, Ui.lpMatchWrap());
+
+        reconCard.addView(Ui.caption(this, "CAR RECON · READ ONLY"), Ui.lpMatchWrap());
+        TextView reconTitle = Ui.text(this, "Look under the hood.", 20, Ui.TEXT, true);
+        Ui.margins(reconTitle, 0, 10, 0, 0);
+        reconCard.addView(reconTitle, Ui.lpMatchWrap());
+
+        reconHint = Ui.text(this,
+                "Read-only snapshot of the head unit's Linux side: identity, network and vehicle-bus hints, processes, systemd services, mounts and config directory listings. Nothing is written, restarted or changed.",
+                13, Ui.MUTED, false);
+        Ui.margins(reconHint, 0, 8, 0, 0);
+        reconCard.addView(reconHint, Ui.lpMatchWrap());
+
+        LinearLayout reconButtons = Ui.row(this);
+        reconCard.addView(reconButtons, Ui.lpMatchWrap());
+        Ui.margins(reconButtons, 0, 14, 0, 0);
+        reconRunBtn = Ui.button(this, "Run reconnaissance", Ui.ButtonKind.PRIMARY);
+        reconButtons.addView(reconRunBtn, Ui.lpWeight(1));
+        reconCopyBtn = Ui.button(this, "Copy", Ui.ButtonKind.SECONDARY);
+        LinearLayout.LayoutParams rcp = Ui.lpWeight(1);
+        rcp.leftMargin = Ui.dp(this, 8);
+        reconButtons.addView(reconCopyBtn, rcp);
+        reconRunBtn.setOnClickListener(v -> send("RECON", "Running read-only reconnaissance…"));
+        reconCopyBtn.setOnClickListener(v -> {
+            if (lastReconText.isEmpty()) return;
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("EightThree recon", lastReconText));
+            toast("Recon copied");
+        });
+
+        ScrollView reconScroll = new ScrollView(this);
+        reconScroll.setBackground(Ui.round(Ui.BLACK, 12, this, Ui.STROKE, 1));
+        reconScroll.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        reconScroll.setVerticalScrollBarEnabled(true);
+        Ui.margins(reconScroll, 0, 12, 0, 0);
+        LinearLayout.LayoutParams rsp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 220));
+        reconCard.addView(reconScroll, rsp);
+        reconOutput = Ui.mono(this, "", 10, Color.parseColor("#B8C4D4"));
+        reconOutput.setTextIsSelectable(true);
+        reconScroll.addView(reconOutput, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // ---------- log card ----------
         LinearLayout logCard = Ui.card(this);
         Ui.margins(logCard, 0, 14, 0, 0);
@@ -553,6 +606,7 @@ public class MainActivity extends Activity {
             renderHuOffline();
             applyCard.setVisibility(View.GONE);
             tuneCard.setVisibility(View.GONE);
+            reconCard.setVisibility(View.GONE);
             logText.setText("Helper offline.\n\n" + helperCommand());
             return;
         }
@@ -563,6 +617,7 @@ public class MainActivity extends Activity {
         renderHu(st);
         renderApply(st);
         renderTune(st);
+        renderRecon(st);
         renderLogs(st);
     }
 
@@ -627,6 +682,8 @@ public class MainActivity extends Activity {
                 title = "Applying fullscreen…"; badge = "WRITING"; badgeFg = Ui.AMBER; badgeBg = Ui.AMBER_DARK; badgeStroke = Color.parseColor("#5A3D10"); activeStep = 4; break;
             case "tuning":
                 title = "Applying tuning…"; badge = "TUNING"; badgeFg = Ui.AMBER; badgeBg = Ui.AMBER_DARK; badgeStroke = Color.parseColor("#5A3D10"); activeStep = 4; break;
+            case "recon":
+                title = "Running reconnaissance…"; badge = "RECON"; badgeFg = Ui.TEAL; badgeBg = Ui.SURFACE_2; badgeStroke = Ui.STROKE; activeStep = 4; break;
             case "applied":
                 title = "Fullscreen is on."; badge = st.optString("applied", "test").equals("persist") ? "PERMANENT" : "TEST ACTIVE";
                 badgeFg = st.optString("applied", "test").equals("persist") ? Ui.GREEN : Ui.AMBER;
@@ -904,6 +961,51 @@ public class MainActivity extends Activity {
         } else {
             tuneHint.setText("Changes write to the AA config, restart RemoteUI, and the previous values are restored automatically if RemoteUI does not stay active.");
         }
+    }
+
+    private void renderRecon(JSONObject st) {
+        if (reconCard == null) return;
+        reconCard.setVisibility(View.VISIBLE);
+        boolean root = st.optBoolean("root", false) && st.optBoolean("session", false);
+        boolean busy = st.optBoolean("busy", false);
+        JSONObject recon = st.optJSONObject("recon");
+        boolean running = recon != null && recon.optBoolean("running", false);
+        StringBuilder sb = new StringBuilder();
+        if (recon != null) {
+            JSONArray secs = recon.optJSONArray("sections");
+            if (secs != null) {
+                for (int i = 0; i < secs.length(); i++) {
+                    JSONObject sec = secs.optJSONObject(i);
+                    if (sec == null) continue;
+                    if (sb.length() > 0) sb.append("\n\n");
+                    sb.append("===== ").append(sec.optString("name", "section")).append(" =====\n");
+                    sb.append(sec.optString("output", ""));
+                }
+            }
+            String err = recon.optString("error", "");
+            if (!err.isEmpty()) {
+                if (sb.length() > 0) sb.append("\n\n");
+                sb.append("Error: ").append(err);
+            }
+        }
+        if (running) {
+            reconHint.setText("Running read-only reconnaissance…");
+            if (sb.length() == 0) sb.append("Collecting a read-only snapshot of the head unit…");
+            reconOutput.setText(sb.toString());
+        } else if (sb.length() == 0) {
+            reconHint.setText(root
+                    ? "Run a read-only snapshot of the head unit while connected. Nothing is written, restarted or changed."
+                    : "Start a car session to run reconnaissance. Nothing is written, restarted or changed.");
+            reconOutput.setText("No reconnaissance yet.\n\nThis will inspect the head unit's Linux side, network/CAN hints, processes, systemd services, mounts and config directory listings — all read-only.");
+        } else {
+            reconHint.setText("Last run: read-only snapshot. Nothing on the head unit was changed.");
+            reconOutput.setText(sb.toString());
+        }
+        lastReconText = (!running && sb.length() > 0) ? sb.toString() : "";
+        boolean canRun = root && !busy && !running;
+        Ui.enableButton(reconRunBtn, canRun);
+        Ui.enableButton(reconCopyBtn, !running && !lastReconText.isEmpty());
+        reconRunBtn.setText(running ? "Running reconnaissance…" : "Run reconnaissance");
     }
 
     private void renderLogs(JSONObject st) {

@@ -222,6 +222,17 @@ image. The test mode lets you check round icons, crisp text and accurate touches
 
 ---
 
+## Read-only reconnaissance
+
+While a car session is live, the **Car recon** card runs a fixed, strictly read-only command set over
+the root channel: head-unit identity/kernel, network interfaces/routes/listeners, link and
+vehicle-bus hints, process list, running systemd services/timers, mounts and config directory
+listings. It never writes, restarts, remounts, kills or fires the exploit, and the output stays on
+the phone (capped and shown in-app; **Copy** puts it on the clipboard). Use it to map what the head
+unit exposes before considering any further platform tweaks.
+
+---
+
 ## Experimental tuning
 
 Once a car session is live, the **Tuning** card in the app exposes three reversible Android Auto

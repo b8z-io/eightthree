@@ -77,6 +77,7 @@ type State struct {
 	CanRevert  bool       `json:"can_revert"`
 	Next       string     `json:"next"`
 	Tune       Tune       `json:"tune"`
+	Recon      ReconInfo  `json:"recon"`
 	HU         HUInfo     `json:"hu"`
 	Phone      PhoneInfo  `json:"phone"`
 	Logs       []LogEntry `json:"logs"`
@@ -264,6 +265,7 @@ func (d *Daemon) snapshot() State {
 	}
 	out.HU.AAPFiles = append([]string(nil), d.st.HU.AAPFiles...)
 	out.HU.Sites = append([]PatchSite(nil), d.st.HU.Sites...)
+	out.Recon.Sections = append([]ReconSection(nil), d.st.Recon.Sections...)
 	return out
 }
 
