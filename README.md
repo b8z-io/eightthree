@@ -1,5 +1,7 @@
 # EightThree
 
+<p align="center"><img src="docs/icon.png" width="180" alt="EightThree icon"></p>
+
 **Full-width Android Auto on a Mercedes-Benz MBUX NTG6 / HU6 head unit, using a OnePlus 5T as the USB helper — no MBLink licence, no Raspberry Pi, no ENET cable.**
 
 This is an Android app plus a small root helper for the phone. It replaces the Raspberry Pi that

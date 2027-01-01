@@ -37,7 +37,7 @@ echo "   helper:  $(wc -c < rui_helper) bytes"
 
 echo "== 2/4 phone root helper (static linux/arm64) =="
 cd "$ROOT/daemon"
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$GO" build -trimpath -ldflags='-s -w' -o ntg6d .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$GO" build -trimpath -buildvcs=false -ldflags='-s -w' -o ntg6d .
 mkdir -p "$ROOT/app/src/main/assets"
 cp -f ntg6d "$ROOT/app/src/main/assets/ntg6d"
 echo "   daemon:  $(wc -c < ntg6d) bytes"
