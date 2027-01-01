@@ -211,6 +211,11 @@ the app UID).
 > occupied by the NCM gadget. That is why applying is always a two-step dance: gadget session → restore
 > phone USB → reconnect as a normal phone.
 
+![Simulated before/after comparison](docs/before-after-sim.webp)
+
+*Simulated illustration: stock 1280×720 stretched to 1920×720 (top) versus the true 1920×720
+EightThree layout (bottom). Not an in-car photo.*
+
 ### What success should look like
 
 On a 1920×720 MBUX panel, stock Android Auto/RemoteUI gives a clamped 1280-wide image. Just forcing
