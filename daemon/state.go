@@ -76,6 +76,7 @@ type State struct {
 	Applied    string     `json:"applied"` // none, test, persist, unknown
 	CanRevert  bool       `json:"can_revert"`
 	Next       string     `json:"next"`
+	Tune       Tune       `json:"tune"`
 	HU         HUInfo     `json:"hu"`
 	Phone      PhoneInfo  `json:"phone"`
 	Logs       []LogEntry `json:"logs"`
@@ -104,6 +105,8 @@ type Daemon struct {
 	restoreQ        bool
 	sockPath        string
 	uid             int
+	tuneRollback    Tune
+	tuneRollbackSet bool
 }
 
 func newDaemon(uid int, sockPath, logPath string) *Daemon {
@@ -120,6 +123,7 @@ func newDaemon(uid int, sockPath, logPath string) *Daemon {
 		Message: "Helper is ready. Start a car session when the phone is unplugged from the car.",
 		Applied: "none",
 		Next:    "start",
+		Tune:    loadTune(),
 		HU: HUInfo{
 			BinaryState:   "unknown",
 			Service:       "unknown",

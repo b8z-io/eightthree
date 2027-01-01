@@ -11,7 +11,7 @@ import (
 
 func TestPatchAAPContent(t *testing.T) {
 	in := "# comment\r\n[ScreenInfo]\r\nscreenWidth=1200\r\nscreenHeight=720\r\ndensity = 360\r\n[ScreenInfo720]\r\nscreenWidth=1280\r\ndisplayWidth=1280\r\nactualDensity=300\r\npixelAspectRatio=1.5\r\nother=keep\r\n"
-	out, changed, seen := patchAAPContent([]byte(in), true)
+	out, changed, seen := patchAAPContent([]byte(in), true, defaultTune())
 	if changed != 7 {
 		t.Fatalf("changed=%d, want 7 (6 existing fields + ScreenInfo1080)\n%s", changed, out)
 	}
@@ -32,12 +32,12 @@ func TestPatchAAPContent(t *testing.T) {
 		t.Errorf("normal ScreenInfo section was given 1080 height\n%s", s)
 	}
 	// Idempotent.
-	out2, changed2, _ := patchAAPContent(out, true)
+	out2, changed2, _ := patchAAPContent(out, true, defaultTune())
 	if changed2 != 0 {
 		t.Errorf("second pass changed %d fields, want 0\n%s", changed2, out2)
 	}
 	// add1080=false leaves the hidden section out.
-	no1080, changed3, _ := patchAAPContent([]byte(in), false)
+	no1080, changed3, _ := patchAAPContent([]byte(in), false, defaultTune())
 	if changed3 != 6 || strings.Contains(string(no1080), "[ScreenInfo1080]") {
 		t.Errorf("add1080=false: changed=%d, has1080=%v", changed3, strings.Contains(string(no1080), "[ScreenInfo1080]"))
 	}
@@ -45,7 +45,7 @@ func TestPatchAAPContent(t *testing.T) {
 
 func TestPatchAAPContentReusesExisting1080Section(t *testing.T) {
 	in := "[ScreenInfo]\nscreenWidth=1280\nscreenHeight=720\n[ScreenInfo1080]\nscreenWidth=1800\nscreenHeight=900\nverticalMargin=100\n"
-	out, changed, seen := patchAAPContent([]byte(in), true)
+	out, changed, seen := patchAAPContent([]byte(in), true, defaultTune())
 	if changed != 4 {
 		t.Fatalf("changed=%d, want 4\n%s", changed, out)
 	}
@@ -60,6 +60,69 @@ func TestPatchAAPContentReusesExisting1080Section(t *testing.T) {
 	}
 	if seen["ScreenInfo1080"] == "added" {
 		t.Errorf("existing section should not be marked added")
+	}
+}
+
+func TestPatchAAPContentTune(t *testing.T) {
+	in := "[TouchScreenInfo]\ntsWidth=1280\ntsHeight=720\ntsType=1\n" +
+		"[ScreenInfo720]\ndensity=240\nactualDensity=200\n" +
+		"[Generic]\nsessionConfiguration=7\nautoStartProjection=false\n" +
+		"[DisplayInfo]\ndisplayWidth=1280\n"
+	tune := Tune{TouchMode: "display", AAC: true, Density: "compact"}
+	out, changed, _ := patchAAPContent([]byte(in), true, tune)
+	if changed != 6 {
+		t.Fatalf("changed=%d, want 6\n%s", changed, out)
+	}
+	s := string(out)
+	for _, want := range []string{
+		"tsWidth=1920\n",
+		"density=200\n",
+		"actualDensity=180\n",
+		"enableAACSupport=true\n",
+		"autoStartProjection=false\nenableAACSupport=true\n[DisplayInfo]",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("output missing %q\n%s", want, s)
+		}
+	}
+	// Idempotent with the same tune.
+	out2, changed2, _ := patchAAPContent(out, true, tune)
+	if changed2 != 0 {
+		t.Errorf("second pass changed %d fields, want 0\n%s", changed2, out2)
+	}
+	// Turning AAC off rewrites the inserted key; large density and stock touch restore values.
+	tune2 := Tune{TouchMode: "stock", AAC: false, Density: "large"}
+	out3, _, _ := patchAAPContent(out, true, tune2)
+	s3 := string(out3)
+	for _, want := range []string{"tsWidth=1280\n", "density=280\n", "actualDensity=220\n", "enableAACSupport=false\n"} {
+		if !strings.Contains(s3, want) {
+			t.Errorf("second tune output missing %q\n%s", want, s3)
+		}
+	}
+	if strings.Count(s3, "enableAACSupport=") != 1 {
+		t.Errorf("enableAACSupport duplicated\n%s", s3)
+	}
+}
+
+func TestParseTuneUpdate(t *testing.T) {
+	cur := defaultTune()
+	got, err := parseTuneUpdate(cur, "touch", "display")
+	if err != nil || got.TouchMode != "display" {
+		t.Fatalf("touch display: %+v %v", got, err)
+	}
+	got, err = parseTuneUpdate(got, "aac", "on")
+	if err != nil || !got.AAC {
+		t.Fatalf("aac on: %+v %v", got, err)
+	}
+	got, err = parseTuneUpdate(got, "density", "compact")
+	if err != nil || got.Density != "compact" {
+		t.Fatalf("density compact: %+v %v", got, err)
+	}
+	if _, err := parseTuneUpdate(cur, "bogus", "1"); err == nil {
+		t.Fatal("bogus tune key accepted")
+	}
+	if _, err := parseTuneUpdate(cur, "density", "huge"); err == nil {
+		t.Fatal("bogus density accepted")
 	}
 }
 

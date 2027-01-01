@@ -333,6 +333,47 @@ func (d *Daemon) handleCommand(line string) []byte {
 			return reply(false, err.Error())
 		}
 		return reply(true, "")
+	case "TUNE":
+		if len(fields) < 2 {
+			return reply(false, "usage: TUNE <touch|aac|density>=<value>")
+		}
+		key, val := fields[1], ""
+		if eq := strings.IndexByte(key, '='); eq > 0 {
+			key, val = key[:eq], key[eq+1:]
+		} else if len(fields) >= 3 {
+			val = fields[2]
+		} else {
+			return reply(false, "usage: TUNE <touch|aac|density>=<value>")
+		}
+		cur := d.getTune()
+		next, err := parseTuneUpdate(cur, key, val)
+		if err != nil {
+			return reply(false, err.Error())
+		}
+		d.mu.Lock()
+		if d.st.Busy {
+			msg := d.st.Message
+			d.mu.Unlock()
+			return reply(false, "helper is busy: "+msg)
+		}
+		d.tuneRollback = cur
+		d.tuneRollbackSet = true
+		d.mu.Unlock()
+		if err := saveTune(next); err != nil {
+			return reply(false, "save tuning: "+err.Error())
+		}
+		d.setTune(next)
+		d.logf("Tune changed: %s=%s (touch=%s, aac=%v, density=%s)",
+			key, val, next.TouchMode, next.AAC, next.Density)
+		if err := d.enqueue("tune", false); err != nil {
+			_ = saveTune(cur)
+			d.setTune(cur)
+			d.mu.Lock()
+			d.tuneRollbackSet = false
+			d.mu.Unlock()
+			return reply(false, err.Error())
+		}
+		return reply(true, "")
 	case "RESTORE", "STOP":
 		d.logf("Stop / restore requested by phone UI")
 		d.requestCancel()
@@ -387,6 +428,8 @@ func (d *Daemon) worker() {
 			d.doProbeHU()
 		case strings.HasPrefix(act, "apply:"):
 			d.doApply(strings.TrimPrefix(act, "apply:"))
+		case act == "tune":
+			d.doTune()
 		case act == "revert":
 			d.doRevert()
 		case act == "restore":

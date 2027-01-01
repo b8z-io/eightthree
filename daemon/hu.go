@@ -24,29 +24,45 @@ const (
 	helperPath   = "/tmp/ntg6_rui"
 )
 
-const screenInfo1080Block = "[ScreenInfo1080]\n" +
-	"screenWidth=1920\n" +
-	"screenHeight=1080\n" +
-	"fpsMax=60\n" +
-	"density=240\n" +
-	"actualDensity=200\n" +
-	"decoderAdditionalDepth=0\n" +
-	"pixelAspectRatio=1.0\n" +
-	"horizontalMargin=0\n" +
-	"verticalMargin=360\n"
+func screenInfo1080Block(tune Tune) string {
+	density, actualDensity := densityValues(normalizeTune(tune).Density)
+	return "[ScreenInfo1080]\n" +
+		"screenWidth=1920\n" +
+		"screenHeight=1080\n" +
+		"fpsMax=60\n" +
+		"density=" + density + "\n" +
+		"actualDensity=" + actualDensity + "\n" +
+		"decoderAdditionalDepth=0\n" +
+		"pixelAspectRatio=1.0\n" +
+		"horizontalMargin=0\n" +
+		"verticalMargin=360\n"
+}
+
+func densityValues(mode string) (density, actual string) {
+	switch mode {
+	case "compact":
+		return "200", "180"
+	case "large":
+		return "280", "220"
+	default:
+		return "240", "200"
+	}
+}
 
 // wantedAAPValue is section-aware. Both normal screen profiles are forced to 1920x720, while
 // the hidden ScreenInfo1080 profile advertised to Android Auto is 1920x1080 with a 360-row
 // vertical margin so the phone renders a 1920x720 UI centred inside a 1080p frame. libconn_aap
 // has code for exactly this profile; without the margin, AA would render a 16:9 image.
-func wantedAAPValue(section, key string) (string, bool) {
+func wantedAAPValue(section, key string, tune Tune) (string, bool) {
+	tune = normalizeTune(tune)
+	density, actualDensity := densityValues(tune.Density)
 	switch key {
 	case "screenWidth", "displayWidth":
 		return "1920", true
 	case "density":
-		return "240", true
+		return density, true
 	case "actualDensity":
-		return "200", true
+		return actualDensity, true
 	case "pixelAspectRatio":
 		return "1.0", true
 	case "displayHeight":
@@ -63,6 +79,24 @@ func wantedAAPValue(section, key string) (string, bool) {
 		return "0", true
 	case "horizontalMargin":
 		return "0", true
+	case "tsWidth":
+		if section == "TouchScreenInfo" {
+			if tune.TouchMode == "display" {
+				return "1920", true
+			}
+			return "1280", true
+		}
+	case "tsHeight":
+		if section == "TouchScreenInfo" {
+			return "720", true
+		}
+	case "enableAACSupport":
+		if section == "Generic" {
+			if tune.AAC {
+				return "true", true
+			}
+			return "false", true
+		}
 	}
 	return "", false
 }
@@ -342,13 +376,20 @@ var sectionRe = regexp.MustCompile(`^[ \t]*\[([^\]]+)\]`)
 // patchAAPContent rewrites the known Android Auto geometry fields and adds the hidden
 // [ScreenInfo1080] profile (1920x1080, verticalMargin=360) when add1080 is set. Every other
 // byte is preserved. It returns the number of values/sections that changed.
-func patchAAPContent(data []byte, add1080 bool) ([]byte, int, map[string]string) {
+func patchAAPContent(data []byte, add1080 bool, tune Tune) ([]byte, int, map[string]string) {
+	tune = normalizeTune(tune)
 	text := string(data)
 	lines := strings.SplitAfter(text, "\n")
 	changed := 0
 	seen := map[string]string{}
 	section := ""
 	have1080 := false
+	genericHeader := -1
+	genericInsertAt := -1
+	eolStyle := "\n"
+	if strings.Contains(text, "\r\n") {
+		eolStyle = "\r\n"
+	}
 	for i, raw := range lines {
 		if raw == "" {
 			continue
@@ -367,14 +408,21 @@ func patchAAPContent(data []byte, add1080 bool) ([]byte, int, map[string]string)
 			if section == "ScreenInfo1080" {
 				have1080 = true
 			}
+			if section == "Generic" {
+				genericHeader = i
+				genericInsertAt = i + 1
+			}
 			continue
+		}
+		if section == "Generic" && strings.TrimSpace(line) != "" {
+			genericInsertAt = i + 1
 		}
 		m := iniKeyRe.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
 		key := m[2]
-		want, ok := wantedAAPValue(section, key)
+		want, ok := wantedAAPValue(section, key, tune)
 		if !ok {
 			continue
 		}
@@ -385,12 +433,26 @@ func patchAAPContent(data []byte, add1080 bool) ([]byte, int, map[string]string)
 			changed++
 		}
 	}
+	// enableAACSupport is absent from the stock [Generic] section; add it at the end of that
+	// section when tuning is present, rather than creating a duplicate section.
+	if genericHeader >= 0 && seen["Generic.enableAACSupport"] == "" {
+		if _, exists := seen["Generic.enableAACSupport"]; !exists {
+			want, _ := wantedAAPValue("Generic", "enableAACSupport", tune)
+			if genericInsertAt < 0 || genericInsertAt > len(lines) {
+				genericInsertAt = len(lines)
+			}
+			ins := "enableAACSupport=" + want + eolStyle
+			lines = append(lines[:genericInsertAt], append([]string{ins}, lines[genericInsertAt:]...)...)
+			changed++
+			seen["Generic.enableAACSupport"] = ""
+		}
+	}
 	out := strings.Join(lines, "")
 	if add1080 && !have1080 {
 		if out != "" && !strings.HasSuffix(out, "\n") {
 			out += "\n"
 		}
-		out += "\n" + screenInfo1080Block
+		out += "\n" + screenInfo1080Block(tune)
 		changed++
 		seen["ScreenInfo1080"] = "added"
 	}
@@ -434,7 +496,8 @@ func (d *Daemon) applyINI(root *ShellConn, path, bak string, isTemplate bool) (i
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}
-	patched, changed, seen := patchAAPContent(orig, true)
+	tune := d.getTune()
+	patched, changed, seen := patchAAPContent(orig, true, tune)
 	if changed == 0 {
 		d.logf("%s already has fullscreen geometry", path)
 		return 0, nil
@@ -461,7 +524,10 @@ func (d *Daemon) applyINI(root *ShellConn, path, bak string, isTemplate bool) (i
 		}
 		parts := strings.SplitN(k, ".", 2)
 		if len(parts) == 2 {
-			if want, ok := wantedAAPValue(parts[0], parts[1]); ok {
+			if want, ok := wantedAAPValue(parts[0], parts[1], tune); ok {
+				if v == "" {
+					v = "missing"
+				}
 				keys = append(keys, k+"="+v+"→"+want)
 			}
 		}
@@ -786,6 +852,91 @@ func (d *Daemon) finishApply(root *ShellConn, mode string) {
 		d.mu.Unlock()
 	}
 	d.logf("APPLY %s finished successfully", mode)
+}
+
+// doTune applies the current Tune settings to the head-unit INI files and restarts RemoteUI.
+// If there is no live session it only records the settings for the next apply. On failure it
+// restores the previous Tune and re-writes the INIs before restarting RemoteUI again.
+func (d *Daemon) doTune() {
+	d.clearError()
+	newTune := d.getTune()
+	prevTune := d.takeTuneRollback()
+	root := d.ensureRoot(8 * time.Second)
+	if root == nil {
+		d.logf("Tuning saved (touch=%s, aac=%v, density=%s); no live car session to apply it",
+			newTune.TouchMode, newTune.AAC, newTune.Density)
+		d.setStage("idle", "Tuning saved. Start a car session and it will be applied.")
+		return
+	}
+	applied := d.snapshot().Applied
+	d.setStage("tuning", "Applying tuning changes…")
+	d.logf("Applying tuning: touch=%s, aac=%v, density=%s", newTune.TouchMode, newTune.AAC, newTune.Density)
+
+	writeAll := func() error {
+		if _, err := d.applyINI(root, aapINIPath, aapBak, false); err != nil {
+			return err
+		}
+		if _, err := d.applyINI(root, aap39Path, aap39Bak, false); err != nil {
+			return err
+		}
+		if _, err := d.applyINI(root, optAapPath, optAapBak, true); err != nil {
+			d.logf("Template update skipped/failed: %v (runtime config is still applied)", err)
+		}
+		return nil
+	}
+	if err := writeAll(); err != nil {
+		d.restoreTune(prevTune, root)
+		d.fail("Tuning apply failed: %v — previous settings restored", err)
+		return
+	}
+	if !d.restartRemoteUI(root, 75*time.Second) {
+		d.restoreTune(prevTune, root)
+		d.fail("RemoteUI did not stay active with the tuning change — previous settings restored")
+		return
+	}
+	if info, err := d.probeHU(false); err == nil {
+		d.mu.Lock()
+		d.st.HU = info
+		d.mu.Unlock()
+	}
+	d.mu.Lock()
+	if applied == "persist" {
+		d.st.Applied = "persist"
+		d.st.CanRevert = true
+		d.st.Stage = "applied"
+		d.st.Error = ""
+		d.st.Next = "done"
+		d.st.Message = "Tuning applied. Permanent fullscreen patch still installed; restore phone USB when ready."
+	} else if applied == "test" {
+		d.st.Applied = "test"
+		d.st.CanRevert = true
+		d.st.Stage = "applied"
+		d.st.Error = ""
+		d.st.Next = "verify"
+		d.st.Message = "Tuning applied to the test patch. Restore phone USB and check Android Auto."
+	} else {
+		d.st.Stage = "ready"
+		d.st.Error = ""
+		d.st.Next = "apply"
+		d.st.Message = "Tuning applied. Restore phone USB or continue with fullscreen setup."
+	}
+	d.st.UpdatedAt = time.Now().Unix()
+	d.mu.Unlock()
+	d.logf("Tuning applied successfully")
+}
+
+func (d *Daemon) restoreTune(prev Tune, root *ShellConn) {
+	prev = normalizeTune(prev)
+	_ = saveTune(prev)
+	d.setTune(prev)
+	if root == nil || root.Closed() {
+		return
+	}
+	d.logf("Rolling tuning back to touch=%s, aac=%v, density=%s", prev.TouchMode, prev.AAC, prev.Density)
+	_, _ = d.applyINI(root, aapINIPath, aapBak, false)
+	_, _ = d.applyINI(root, aap39Path, aap39Bak, false)
+	_, _ = d.applyINI(root, optAapPath, optAapBak, true)
+	_ = d.restartRemoteUI(root, 60*time.Second)
 }
 
 func (d *Daemon) doRevert() {

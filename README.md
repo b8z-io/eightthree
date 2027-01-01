@@ -222,6 +222,26 @@ image. The test mode lets you check round icons, crisp text and accurate touches
 
 ---
 
+## Experimental tuning
+
+Once a car session is live, the **Tuning** card in the app exposes three reversible Android Auto
+adjustments (stored on the phone in `/data/local/tmp/ntg6d.tune.json` and re-applied whenever the INIs
+are patched):
+
+* **Touch geometry** — switch `[TouchScreenInfo] tsWidth` between stock `1280×720` and `1920×720` to
+  match the display. Verify taps and map pinch on the screen after changing.
+* **AAC audio** — inserts/toggles `[Generic] enableAACSupport=true|false` (the AA library has an
+  AAC-LC media sink path that stock config leaves unused). Verify media audio after changing.
+* **UI density** — Compact `200/180`, Normal `240/200`, Large `280/220` for
+  `density`/`actualDensity` across the screen profiles.
+
+Each change writes the runtime INIs and `/opt` template, restarts RemoteUI, health-checks it, and
+restores the previous tuning values and restarts RemoteUI again if it does not stay active. They are
+marked experimental because they depend on the API 081 AA library behaviour and are not yet
+field-tested; test one at a time and revert if anything looks or sounds wrong.
+
+---
+
 ## Reverting
 
 * **Test patch:** `Revert to stock` while the session is alive, or reboot the head unit. A bind mount

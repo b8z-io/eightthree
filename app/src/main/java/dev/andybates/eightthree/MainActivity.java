@@ -80,6 +80,13 @@ public class MainActivity extends Activity {
     private TextView persistBtn;
     private TextView revertBtn;
 
+    // tuning card
+    private LinearLayout tuneCard;
+    private TextView tuneHint;
+    private TextView touchBtn;
+    private TextView aacBtn;
+    private final TextView[] densityBtns = new TextView[3];
+
     // log card
     private ScrollView logScroll;
     private TextView logText;
@@ -372,6 +379,64 @@ public class MainActivity extends Activity {
         Ui.margins(applyNote, 0, 12, 0, 0);
         applyCard.addView(applyNote, Ui.lpMatchWrap());
 
+        // ---------- tuning card ----------
+        tuneCard = Ui.card(this);
+        Ui.margins(tuneCard, 0, 14, 0, 0);
+        tuneCard.setVisibility(View.GONE);
+        content.addView(tuneCard, Ui.lpMatchWrap());
+
+        tuneCard.addView(Ui.caption(this, "TUNING · EXPERIMENTAL"), Ui.lpMatchWrap());
+        TextView tuneTitle = Ui.text(this, "Dial in Android Auto.", 20, Ui.TEXT, true);
+        Ui.margins(tuneTitle, 0, 10, 0, 0);
+        tuneCard.addView(tuneTitle, Ui.lpMatchWrap());
+
+        tuneHint = Ui.text(this,
+                "Changes are written to the Android Auto config, RemoteUI restarts, and the previous values are restored automatically if RemoteUI does not stay active.",
+                13, Ui.MUTED, false);
+        Ui.margins(tuneHint, 0, 8, 0, 0);
+        tuneCard.addView(tuneHint, Ui.lpMatchWrap());
+
+        touchBtn = Ui.button(this, "Touch geometry: stock 1280×720", Ui.ButtonKind.SECONDARY);
+        tuneCard.addView(touchBtn, Ui.lpMatchWrap());
+        Ui.margins(touchBtn, 0, 14, 0, 0);
+        touchBtn.setOnClickListener(v -> {
+            JSONObject st = lastState;
+            JSONObject tune = st == null ? null : st.optJSONObject("tune");
+            boolean display = tune != null && "display".equals(tune.optString("touch_mode", "stock"));
+            send("TUNE touch=" + (display ? "stock" : "display"), display ? "Touch geometry → stock 1280×720" : "Touch geometry → 1920×720");
+        });
+
+        aacBtn = Ui.button(this, "AAC audio: Off", Ui.ButtonKind.SECONDARY);
+        tuneCard.addView(aacBtn, Ui.lpMatchWrap());
+        Ui.margins(aacBtn, 0, 8, 0, 0);
+        aacBtn.setOnClickListener(v -> {
+            JSONObject st = lastState;
+            JSONObject tune = st == null ? null : st.optJSONObject("tune");
+            boolean on = tune != null && tune.optBoolean("aac", false);
+            send("TUNE aac=" + (on ? "off" : "on"), on ? "AAC audio off" : "AAC audio on");
+        });
+
+        LinearLayout densityRow = Ui.row(this);
+        tuneCard.addView(densityRow, Ui.lpMatchWrap());
+        Ui.margins(densityRow, 0, 8, 0, 0);
+        String[] dKeys = {"compact", "normal", "large"};
+        String[] dLabels = {"Compact", "Normal", "Large"};
+        for (int i = 0; i < dKeys.length; i++) {
+            final String key = dKeys[i];
+            TextView b = Ui.button(this, dLabels[i], Ui.ButtonKind.SECONDARY);
+            b.setOnClickListener(v -> send("TUNE density=" + key, "UI density → " + key));
+            LinearLayout.LayoutParams bp = Ui.lpWeight(1);
+            if (i > 0) bp.leftMargin = Ui.dp(this, 8);
+            densityRow.addView(b, bp);
+            densityBtns[i] = b;
+        }
+
+        TextView tuneNote = Ui.text(this,
+                "Touch 1920×720: test taps and map pinch on the car screen. AAC: test media audio. Density: Compact 200/180, Normal 240/200, Large 280/220 (density/actualDensity).",
+                11, Ui.DIM, false);
+        tuneCard.addView(tuneNote, Ui.lpMatchWrap());
+        Ui.margins(tuneNote, 0, 12, 0, 0);
+
         // ---------- log card ----------
         LinearLayout logCard = Ui.card(this);
         Ui.margins(logCard, 0, 14, 0, 0);
@@ -487,6 +552,7 @@ public class MainActivity extends Activity {
             renderSessionOffline();
             renderHuOffline();
             applyCard.setVisibility(View.GONE);
+            tuneCard.setVisibility(View.GONE);
             logText.setText("Helper offline.\n\n" + helperCommand());
             return;
         }
@@ -496,6 +562,7 @@ public class MainActivity extends Activity {
         renderSession(st);
         renderHu(st);
         renderApply(st);
+        renderTune(st);
         renderLogs(st);
     }
 
@@ -558,6 +625,8 @@ public class MainActivity extends Activity {
                 title = "Connected to MBUX."; badge = "ROOT READY"; badgeFg = Ui.GREEN; badgeBg = Ui.GREEN_DARK; badgeStroke = Color.parseColor("#1E5A48"); readyStep = 4; break;
             case "applying":
                 title = "Applying fullscreen…"; badge = "WRITING"; badgeFg = Ui.AMBER; badgeBg = Ui.AMBER_DARK; badgeStroke = Color.parseColor("#5A3D10"); activeStep = 4; break;
+            case "tuning":
+                title = "Applying tuning…"; badge = "TUNING"; badgeFg = Ui.AMBER; badgeBg = Ui.AMBER_DARK; badgeStroke = Color.parseColor("#5A3D10"); activeStep = 4; break;
             case "applied":
                 title = "Fullscreen is on."; badge = st.optString("applied", "test").equals("persist") ? "PERMANENT" : "TEST ACTIVE";
                 badgeFg = st.optString("applied", "test").equals("persist") ? Ui.GREEN : Ui.AMBER;
@@ -596,7 +665,7 @@ public class MainActivity extends Activity {
             stepLabels[i].setTextColor(i == activeStep ? Ui.AMBER : (i < activeStep || readyStep >= 0 && i <= readyStep ? Ui.TEXT : Ui.DIM));
         }
 
-        boolean writing = "applying".equals(stage) || "reverting".equals(stage);
+        boolean writing = "applying".equals(stage) || "reverting".equals(stage) || "tuning".equals(stage);
         if (busy) {
             startBtn.setVisibility(View.GONE);
             probeBtn.setVisibility(View.GONE);
@@ -800,6 +869,40 @@ public class MainActivity extends Activity {
             persistBtn.setText("Make permanent");
         } else {
             persistBtn.setText("Make permanent");
+        }
+    }
+
+    private void renderTune(JSONObject st) {
+        if (tuneCard == null) return;
+        tuneCard.setVisibility(View.VISIBLE);
+        boolean root = st.optBoolean("root", false) && st.optBoolean("session", false);
+        boolean busy = st.optBoolean("busy", false);
+        String stage = st.optString("stage", "idle");
+        boolean writing = "applying".equals(stage) || "reverting".equals(stage) || "tuning".equals(stage);
+        JSONObject tune = st.optJSONObject("tune");
+        String touch = tune == null ? "stock" : tune.optString("touch_mode", "stock");
+        boolean aac = tune != null && tune.optBoolean("aac", false);
+        String density = tune == null ? "normal" : tune.optString("density", "normal");
+
+        touchBtn.setText("Touch geometry: " + ("display".equals(touch) ? "1920×720 (match display)" : "1280×720 (stock)"));
+        aacBtn.setText("AAC audio: " + (aac ? "On" : "Off"));
+        String[] keys = {"compact", "normal", "large"};
+        String[] labels = {"Compact", "Normal", "Large"};
+        for (int i = 0; i < 3; i++) {
+            boolean selected = keys[i].equals(density);
+            densityBtns[i].setText((selected ? "✓ " : "") + labels[i]);
+            densityBtns[i].setTextColor(selected ? Ui.TEAL : Ui.TEXT);
+        }
+
+        boolean can = root && !busy && !writing;
+        Ui.enableButton(touchBtn, can);
+        Ui.enableButton(aacBtn, can);
+        for (TextView b : densityBtns) Ui.enableButton(b, can);
+
+        if (!root) {
+            tuneHint.setText("Start a car session to change tuning. Each change writes the AA config, restarts RemoteUI, and restores the previous values if RemoteUI does not stay active.");
+        } else {
+            tuneHint.setText("Changes write to the AA config, restart RemoteUI, and the previous values are restored automatically if RemoteUI does not stay active.");
         }
     }
 
