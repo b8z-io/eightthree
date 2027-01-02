@@ -967,13 +967,30 @@ func (d *Daemon) doRevert() {
 	if needsBinaryRestore {
 		if info.OrigBackup {
 			if huRemount(root, true) {
-				out, _ := root.Exec("cat "+sq(origBackup)+" > "+sq(remoteUIPath)+" && sync && echo RESTORE_DONE", 30*time.Second)
-				huRemount(root, false)
-				if strings.Contains(out, "RESTORE_DONE") {
-					d.logf("Restored stock RemoteUI from backup (md5 %s)", stock)
+				tmp := remoteUIPath + ".new"
+				// Never redirect 'cat > RemoteUI': the running executable gives ETXTBSY ("Text file
+				// busy"). Copy the backup to a temp file, mirror the live file's xattrs, then
+				// atomically rename it over RemoteUI (same method as the permanent patch).
+				_, _ = root.Exec("rm -f "+sq(tmp), 10*time.Second)
+				copyOut, _ := root.Exec("cp -p "+sq(origBackup)+" "+sq(tmp)+" && echo COPY_OK || echo COPY_FAIL", 25*time.Second)
+				if strings.Contains(copyOut, "COPY_OK") {
+					d.copyXattrs(root, remoteUIPath, tmp)
+					out, _ := root.Exec("mv -f "+sq(tmp)+" "+sq(remoteUIPath)+" && sync && echo RESTORE_DONE", 25*time.Second)
+					if strings.Contains(out, "RESTORE_DONE") {
+						got, _ := root.MD5(remoteUIPath)
+						if stock != "" && got != stock {
+							d.logf("Warning: restored RemoteUI md5 %s differs from expected stock %s", got, stock)
+						} else {
+							d.logf("Restored stock RemoteUI from backup (md5 %s)", stock)
+						}
+					} else {
+						_, _ = root.Exec("rm -f "+sq(tmp), 10*time.Second)
+						d.logf("Warning: RemoteUI restore swap did not confirm")
+					}
 				} else {
-					d.logf("Warning: RemoteUI restore command did not confirm")
+					d.logf("Warning: could not copy RemoteUI backup to temporary file")
 				}
+				huRemount(root, false)
 			} else {
 				d.logf("Warning: root filesystem would not remount read-write; RemoteUI not restored")
 			}
